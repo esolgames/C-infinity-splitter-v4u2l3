@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The Infinity Splitter</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a; /* slate-900 */
+            color: #f8fafc;
+            touch-action: none; /* Prevent scrolling while swiping */
+            overflow: hidden;
+            user-select: none;
+        }
+
+        .cyber-font {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        /* Game Board Grid Background */
+        .game-grid {
+            background-image: 
+                linear-gradient(rgba(56, 189, 248, 0.1) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(56, 189, 248, 0.1) 1px, transparent 1px);
+            background-size: 30px 30px;
+            background-position: center center;
+        }
+
+        /* Chunk Blocks */
+        .chunk-block {
+            display: inline-block;
+            background: rgba(30, 41, 59, 0.8);
+            border: 2px solid #475569;
+            border-radius: 8px;
+            padding: 8px 16px;
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: #e2e8f0;
+            cursor: pointer;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: transform 0.1s, border-color 0.2s, box-shadow 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .chunk-block:active {
+            transform: scale(0.95);
+        }
+
+        /* Visual States for Chunks */
+        .chunk-passive-found {
+            border-color: #f59e0b !important; /* amber-500 */
+            background: rgba(245, 158, 11, 0.2) !important;
+            color: #fbbf24 !important;
+            box-shadow: 0 0 15px rgba(245, 158, 11, 0.5) !important;
+        }
+        
+        .chunk-infinitive-found {
+            border-color: #a855f7 !important; /* purple-500 */
+            background: rgba(168, 85, 247, 0.2) !important;
+            color: #c084fc !important;
+            box-shadow: 0 0 15px rgba(168, 85, 247, 0.5) !important;
+        }
+
+        /* Flying Fragments Animation */
+        .fragment-fly {
+            position: fixed;
+            z-index: 50;
+            transition: all 0.6s cubic-bezier(0.25, 1, 0.5, 1);
+            pointer-events: none;
+        }
+
+        /* Buckets */
+        .bucket {
+            border: 2px dashed;
+            transition: all 0.3s ease;
+        }
+        .bucket-passive {
+            border-color: #f59e0b;
+            color: #f59e0b;
+            background: radial-gradient(circle at top, rgba(245, 158, 11, 0.1), transparent);
+        }
+        .bucket-infinitive {
+            border-color: #a855f7;
+            color: #a855f7;
+            background: radial-gradient(circle at top, rgba(168, 85, 247, 0.1), transparent);
+        }
+        
+        .bucket.glow-passive {
+            box-shadow: inset 0 0 20px rgba(245, 158, 11, 0.5), 0 0 20px rgba(245, 158, 11, 0.5);
+            background: rgba(245, 158, 11, 0.2);
+        }
+        .bucket.glow-infinitive {
+            box-shadow: inset 0 0 20px rgba(168, 85, 247, 0.5), 0 0 20px rgba(168, 85, 247, 0.5);
+            background: rgba(168, 85, 247, 0.2);
+        }
+
+        /* Glitch / Freeze Effect */
+        @keyframes glitch {
+            0% { transform: translate(0) }
+            20% { transform: translate(-2px, 2px) }
+            40% { transform: translate(-2px, -2px) }
+            60% { transform: translate(2px, 2px) }
+            80% { transform: translate(2px, -2px) }
+            100% { transform: translate(0) }
+        }
+        .freeze-error {
+            animation: glitch 0.3s linear infinite;
+            filter: hue-rotate(90deg) contrast(150%);
+        }
+
+        /* Breakdown Modal */
+        .breakdown-modal {
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid #334155;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+        }
+
+        /* Swipe Hint Line */
+        .swipe-trail {
+            position: absolute;
+            height: 4px;
+            background: linear-gradient(90deg, transparent, #a855f7, transparent);
+            border-radius: 4px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+    </style>
+</head>
+<body class="h-screen w-full flex flex-col">
+
+    <!-- Header HUD -->
+    <header class="p-4 flex justify-between items-center z-10 bg-slate-900/80 border-b border-slate-800 backdrop-blur-md shrink-0">
+        <div class="flex items-center gap-2">
+            <svg class="w-6 h-6 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+            <h1 class="cyber-font text-lg md:text-xl font-bold tracking-widest text-sky-400">INFINITY SPLITTER</h1>
+        </div>
+        <div class="flex gap-4 items-center">
+            <div class="text-slate-400 text-sm font-bold cyber-font">SCORE <span id="score-display" class="text-white text-lg">0</span></div>
+        </div>
+    </header>
+
+    <!-- Main Game Area -->
+    <main id="game-board" class="flex-1 relative w-full overflow-hidden game-grid flex flex-col">
+        
+        <!-- Falling Container -->
+        <div id="falling-container" class="absolute w-full flex flex-wrap justify-center gap-2 p-4 z-10" style="top: -100px;">
+            <!-- Chunks injected here -->
+        </div>
+
+        <!-- Instructions Overlay (Start Screen) -->
+        <div id="start-screen" class="absolute inset-0 bg-slate-900/90 z-40 flex flex-col items-center justify-center p-6 text-center backdrop-blur-sm">
+            <h2 class="cyber-font text-3xl md:text-4xl font-bold text-white mb-2">SYNTAX PROTOCOL</h2>
+            <p class="text-slate-400 mb-8 max-w-md">Isolate the structural pairs before the sentence hits the baseline.</p>
+            
+            <div class="flex flex-col md:flex-row gap-6 mb-10 w-full max-w-2xl justify-center">
+                <div class="bg-slate-800/80 border border-amber-500/50 p-6 rounded-xl flex-1 shadow-[0_0_15px_rgba(245,158,11,0.2)]">
+                    <div class="text-amber-500 font-bold mb-2 uppercase tracking-wide">1. Double-Tap</div>
+                    <p class="text-white text-sm mb-3">The Passive Matrix</p>
+                    <span class="inline-block px-3 py-1 bg-amber-500/20 text-amber-400 border border-amber-500/50 rounded text-sm font-mono">is asked</span>
+                </div>
+                
+                <div class="bg-slate-800/80 border border-purple-500/50 p-6 rounded-xl flex-1 shadow-[0_0_15px_rgba(168,85,247,0.2)]">
+                    <div class="text-purple-500 font-bold mb-2 uppercase tracking-wide">2. Swipe</div>
+                    <p class="text-white text-sm mb-3">The Infinitive Block</p>
+                    <span class="inline-block px-3 py-1 bg-purple-500/20 text-purple-400 border border-purple-500/50 rounded text-sm font-mono">to pay</span>
+                </div>
+            </div>
+
+            <button id="btn-start" class="cyber-font px-8 py-4 bg-sky-500 hover:bg-sky-400 text-slate-900 font-bold text-xl rounded shadow-[0_0_20px_rgba(56,189,248,0.5)] transition-all active:scale-95">
+                INITIALIZE
+            </button>
+        </div>
+
+        <!-- Breakdown Modal (Error Screen) -->
+        <div id="breakdown-modal" class="absolute inset-0 z-50 hidden items-center justify-center p-4">
+            <div class="breakdown-modal rounded-2xl p-6 w-full max-w-lg text-center flex flex-col items-center">
+                <div class="w-16 h-16 rounded-full bg-red-500/20 flex items-center justify-center mb-4 border border-red-500/50">
+                    <svg class="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                </div>
+                <h2 class="text-2xl font-bold text-white mb-2 cyber-font">STRUCTURAL ERROR</h2>
+                <p class="text-slate-400 mb-6" id="error-message">Incorrect syntax isolation detected.</p>
+                
+                <!-- Visual Breakdown -->
+                <div class="bg-slate-900 rounded-xl p-4 w-full mb-6 border border-slate-700 text-left">
+                    <p class="text-xs text-slate-500 uppercase tracking-widest mb-2 font-bold">Target Structure</p>
+                    <div id="breakdown-content" class="flex flex-wrap gap-2 text-sm md:text-base">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+
+                <button id="btn-retry" class="w-full py-3 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-lg transition-colors border border-slate-500">
+                    Retry Sequence
+                </button>
+            </div>
+        </div>
+
+        <!-- Completion Screen -->
+        <div id="end-screen" class="absolute inset-0 bg-slate-900/90 z-40 hidden flex-col items-center justify-center p-6 text-center backdrop-blur-sm">
+            <h2 class="cyber-font text-4xl font-bold text-sky-400 mb-4">PROTOCOL COMPLETE</h2>
+            <p class="text-slate-300 text-lg mb-8">You successfully isolated the grammatical matrices.</p>
+            <div class="text-6xl cyber-font font-bold text-white mb-10 shadow-sky-500 drop-shadow-[0_0_15px_rgba(56,189,248,0.8)]" id="final-score">0</div>
+            <button onclick="location.reload()" class="cyber-font px-8 py-4 bg-sky-500 hover:bg-sky-400 text-slate-900 font-bold text-xl rounded shadow-[0_0_20px_rgba(56,189,248,0.5)] transition-all active:scale-95">
+                RESTART SYSTEM
+            </button>
+        </div>
+
+        <!-- Collection Buckets (Bottom) -->
+        <div class="absolute bottom-0 w-full p-4 flex gap-4 h-32 md:h-40 z-0">
+            <div id="bucket-passive-el" class="bucket bucket-passive flex-1 rounded-t-xl flex flex-col items-center justify-center p-2 relative overflow-hidden">
+                <div class="absolute top-0 w-full h-1 bg-amber-500"></div>
+                <span class="cyber-font text-xs md:text-sm font-bold tracking-widest uppercase mb-1 z-10 text-center">Passive Matrix</span>
+                <span class="text-[10px] md:text-xs opacity-70 z-10">(be + past participle)</span>
+                <span class="text-amber-500/20 text-4xl mt-2 z-10">👇👇</span>
+            </div>
+            
+            <div id="bucket-infinitive-el" class="bucket bucket-infinitive flex-1 rounded-t-xl flex flex-col items-center justify-center p-2 relative overflow-hidden">
+                <div class="absolute top-0 w-full h-1 bg-purple-500"></div>
+                <span class="cyber-font text-xs md:text-sm font-bold tracking-widest uppercase mb-1 z-10 text-center">Infinitive Block</span>
+                <span class="text-[10px] md:text-xs opacity-70 z-10">(to + verb)</span>
+                <span class="text-purple-500/20 text-4xl mt-2 z-10">↔️</span>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // Game Data from Lesson C Images
+        const sentencesData = [
+            {
+                chunks: [
+                    { text: "Applicants", type: "other" },
+                    { text: "are required", type: "passive" },
+                    { text: "to meet", type: "infinitive" },
+                    { text: "the deadline.", type: "other" }
+                ]
+            },
+            {
+                chunks: [
+                    { text: "Each student", type: "other" },
+                    { text: "is asked", type: "passive" },
+                    { text: "to pay", type: "infinitive" },
+                    { text: "a kitchen fee.", type: "other" }
+                ]
+            },
+            {
+                chunks: [
+                    { text: "Students", type: "other" },
+                    { text: "are allowed", type: "passive" },
+                    { text: "to take", type: "infinitive" },
+                    { text: "one class online.", type: "other" }
+                ]
+            },
+            {
+                chunks: [
+                    { text: "The teacher", type: "other" },
+                    { text: "is expected", type: "passive" },
+                    { text: "to give", type: "infinitive" },
+                    { text: "a test.", type: "other" }
+                ]
+            },
+            {
+                chunks: [
+                    { text: "All students", type: "other" },
+                    { text: "are encouraged", type: "passive" },
+                    { text: "to meet", type: "infinitive" },
+                    { text: "with a counselor.", type: "other" }
+                ]
+            },
+            {
+                chunks: [
+                    { text: "Students", type: "other" },
+                    { text: "are told", type: "passive" },
+                    { text: "to work", type: "infinitive" },
+                    { text: "with a partner.", type: "other" }
+                ]
+            }
+        ];
+
+        // Game State
+        let queue = [...sentencesData].sort(() => Math.random() - 0.5); // Shuffle
+        let currentSentence = null;
+        let score = 0;
+        let isPaused = true;
+        let fallingY = -100;
+        let fallSpeed = 0.4; // Base speed (lowered from 0.8)
+        let animationFrameId;
+        
+        // Progress within current sentence
+        let passiveFound = false;
+        let infinitiveFound = false;
+
+        // DOM Elements
+        const board = document.getElementById('game-board');
+        const container = document.getElementById('falling-container');
+        const scoreDisplay = document.getElementById('score-display');
+        const startScreen = document.getElementById('start-screen');
+        const endScreen = document.getElementById('end-screen');
+        const breakdownModal = document.getElementById('breakdown-modal');
+        const breakdownContent = document.getElementById('breakdown-content');
+        const errorMessage = document.getElementById('error-message');
+        const bucketPassive = document.getElementById('bucket-passive-el');
+        const bucketInfinitive = document.getElementById('bucket-infinitive-el');
+
+        // Initialization
+        document.getElementById('btn-start').addEventListener('click', startGame);
+        document.getElementById('btn-retry').addEventListener('click', resumeFromError);
+
+        function startGame() {
+            startScreen.classList.add('hidden');
+            nextSentence();
+        }
+
+        function nextSentence() {
+            if (queue.length === 0) {
+                endGame();
+                return;
+            }
+
+            currentSentence = queue.shift();
+            passiveFound = false;
+            infinitiveFound = false;
+            fallingY = -100;
+            
+            // Adjust speed slightly based on score (Fixed scaling math)
+            fallSpeed = 0.4 + ((score / 100) * 0.1);
+
+            renderSentence();
+            
+            isPaused = false;
+            lastTime = performance.now();
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            gameLoop(lastTime);
+        }
+
+        function renderSentence() {
+            container.innerHTML = '';
+            
+            currentSentence.chunks.forEach((chunk, index) => {
+                const el = document.createElement('div');
+                el.className = 'chunk-block';
+                el.innerText = chunk.text;
+                el.dataset.type = chunk.type;
+                el.dataset.index = index;
+                
+                setupInteractions(el, chunk.type);
+                
+                container.appendChild(el);
+            });
+            
+            // Reset position
+            container.style.transform = `translateY(${fallingY}px)`;
+            container.classList.remove('freeze-error');
+        }
+
+        // Pointer Interaction Variables
+        const SWIPE_THRESHOLD = 40;
+        const DOUBLE_TAP_THRESHOLD = 300; // ms
+
+        function setupInteractions(el, type) {
+            let startX = 0, startY = 0, startTime = 0;
+            let lastTapTime = 0;
+
+            el.addEventListener('pointerdown', (e) => {
+                if (isPaused || passiveFound && type === 'passive' || infinitiveFound && type === 'infinitive') return;
+                
+                startX = e.clientX;
+                startY = e.clientY;
+                startTime = Date.now();
+                e.target.setPointerCapture(e.pointerId);
+            });
+
+            el.addEventListener('pointerup', (e) => {
+                if (isPaused) return;
+
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+                const dt = Date.now() - startTime;
+                const now = Date.now();
+
+                // Check for Swipe (horizontal or vertical distance > threshold)
+                if (Math.abs(dx) > SWIPE_THRESHOLD || Math.abs(dy) > SWIPE_THRESHOLD) {
+                    handleAction(el, type, 'swipe');
+                } 
+                // Check for Tap
+                else if (dt < 200) { // Fast tap
+                    if (now - lastTapTime < DOUBLE_TAP_THRESHOLD) {
+                        handleAction(el, type, 'double-tap');
+                        lastTapTime = 0; // Reset
+                    } else {
+                        lastTapTime = now;
+                        // Optional: tiny visual feedback for single tap
+                        el.style.transform = 'scale(0.98)';
+                        setTimeout(() => el.style.transform = '', 100);
+                    }
+                }
+                
+                e.target.releasePointerCapture(e.pointerId);
+            });
+        }
+
+        function handleAction(el, actualType, action) {
+            // Success Logic
+            if (actualType === 'passive' && action === 'double-tap') {
+                el.classList.add('chunk-passive-found');
+                passiveFound = true;
+                checkSplitCompletion();
+            } 
+            else if (actualType === 'infinitive' && action === 'swipe') {
+                el.classList.add('chunk-infinitive-found');
+                infinitiveFound = true;
+                checkSplitCompletion();
+            }
+            // Error Logic
+            else {
+                triggerError(el, actualType, action);
+            }
+        }
+
+        function checkSplitCompletion() {
+            if (passiveFound && infinitiveFound) {
+                isPaused = true;
+                score += 100;
+                scoreDisplay.innerText = score;
+                
+                triggerSplitAnimation();
+            }
+        }
+
+        function triggerError(el, actualType, action) {
+            isPaused = true;
+            container.classList.add('freeze-error');
+            
+            // Put sentence back in queue to practice again
+            queue.unshift(currentSentence);
+            
+            // Build modal message
+            if (action === 'swipe' && actualType === 'passive') {
+                errorMessage.innerText = "You swiped a passive matrix. Passive matrices require a Double-Tap.";
+            } else if (action === 'double-tap' && actualType === 'infinitive') {
+                errorMessage.innerText = "You double-tapped an infinitive block. Infinitive blocks require a Swipe.";
+            } else if (actualType === 'other') {
+                errorMessage.innerText = "You interacted with standard syntax. Target only the passive and infinitive structures.";
+            }
+
+            // Build Breakdown Content
+            breakdownContent.innerHTML = '';
+            currentSentence.chunks.forEach(chunk => {
+                const span = document.createElement('span');
+                span.innerText = chunk.text;
+                span.className = 'px-2 py-1 rounded text-white border border-transparent';
+                
+                if (chunk.type === 'passive') {
+                    span.classList.add('bg-amber-500/30', 'border-amber-500', 'text-amber-300');
+                    span.innerHTML += ' <br><small class="opacity-70">(Passive: Dbl-Tap)</small>';
+                } else if (chunk.type === 'infinitive') {
+                    span.classList.add('bg-purple-500/30', 'border-purple-500', 'text-purple-300');
+                    span.innerHTML += ' <br><small class="opacity-70">(Infinitive: Swipe)</small>';
+                } else {
+                    span.classList.add('opacity-50');
+                }
+                
+                breakdownContent.appendChild(span);
+            });
+
+            setTimeout(() => {
+                breakdownModal.classList.remove('hidden');
+                breakdownModal.classList.add('flex');
+            }, 500);
+        }
+
+        function resumeFromError() {
+            breakdownModal.classList.add('hidden');
+            breakdownModal.classList.remove('flex');
+            nextSentence(); // Reloads the same sentence since we unshifted it
+        }
+
+        function triggerSplitAnimation() {
+            const chunks = Array.from(container.children);
+            
+            // Find target elements
+            const passiveEl = chunks.find(c => c.dataset.type === 'passive');
+            const infinitiveEl = chunks.find(c => c.dataset.type === 'infinitive');
+            
+            // Dim 'other' text
+            chunks.forEach(c => {
+                if (c.dataset.type === 'other') {
+                    c.style.transition = 'opacity 0.3s';
+                    c.style.opacity = '0';
+                }
+            });
+
+            // Animate flying chunks
+            flyToBucket(passiveEl, bucketPassive, 'passive');
+            flyToBucket(infinitiveEl, bucketInfinitive, 'infinitive');
+
+            // Wait for animation, then next sentence
+            setTimeout(nextSentence, 1000);
+        }
+
+        function flyToBucket(element, bucket, type) {
+            if (!element) return;
+            
+            const rect = element.getBoundingClientRect();
+            const bucketRect = bucket.getBoundingClientRect();
+            
+            const clone = element.cloneNode(true);
+            clone.className = `fragment-fly chunk-block ${type === 'passive' ? 'chunk-passive-found' : 'chunk-infinitive-found'}`;
+            
+            clone.style.left = rect.left + 'px';
+            clone.style.top = rect.top + 'px';
+            clone.style.width = rect.width + 'px';
+            clone.style.height = rect.height + 'px';
+            
+            document.body.appendChild(clone);
+            element.style.opacity = '0'; // hide original
+
+            // Trigger animation frame to apply transition
+            requestAnimationFrame(() => {
+                clone.style.left = (bucketRect.left + bucketRect.width / 2 - rect.width / 2) + 'px';
+                clone.style.top = (bucketRect.top + bucketRect.height / 2 - rect.height / 2) + 'px';
+                clone.style.transform = 'scale(0.5)';
+                clone.style.opacity = '0';
+            });
+
+            // Cleanup and trigger bucket glow
+            setTimeout(() => {
+                clone.remove();
+                bucket.classList.add(`glow-${type}`);
+                setTimeout(() => bucket.classList.remove(`glow-${type}`), 300);
+            }, 600);
+        }
+
+        // Main Game Loop
+        let lastTime = 0;
+        function gameLoop(time) {
+            if (!isPaused) {
+                const deltaTime = time - lastTime;
+                fallingY += fallSpeed * (deltaTime / 16); // Normalize to 60fps
+                
+                container.style.transform = `translateY(${fallingY}px)`;
+
+                // Check if hit bottom (Missed)
+                const boardRect = board.getBoundingClientRect();
+                const containerRect = container.getBoundingClientRect();
+                
+                // If the top of the container goes past the bottom buckets (approx 130px from bottom)
+                if (fallingY > boardRect.height - 150) {
+                    triggerError(null, 'missed', 'none');
+                    errorMessage.innerText = "Sentence breached the baseline. React faster.";
+                }
+            }
+            
+            lastTime = time;
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        function endGame() {
+            isPaused = true;
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            container.innerHTML = '';
+            document.getElementById('final-score').innerText = score;
+            endScreen.classList.remove('hidden');
+            endScreen.classList.add('flex');
+        }
+
+    </script>
+</body>
+</html>
